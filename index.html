@@ -8,6 +8,7 @@
 :root{
 --bg:#ffffff;--bg-soft:#F5F5F6;--card:#F4F4F5;--border:#E3E3E6;--text:#18181B;--muted:#71717A;--accent:#2F6FED;
 --ok:#15803D;--ok-bg:#ECFDF3;--warn:#B45309;--warn-bg:#FFFBEB;--bad:#B91C1C;--bad-bg:#FEF2F2;--none:#71717A;--none-bg:#F1F1F2;
+--blue:#0284C7;--blue-bg:#E0F2FE;--purple:#7C3AED;--purple-bg:#EDE9FE;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg-soft);font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',Roboto,sans-serif;color:var(--text)}
@@ -19,17 +20,14 @@ body{margin:0;background:var(--bg-soft);font-family:-apple-system,BlinkMacSystem
 button{width:100%;background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:15px;cursor:pointer;margin-bottom:10px}
 button.primary{background:var(--text);color:#fff;border:none}
 button.link{width:auto;background:none;border:none;color:var(--muted);font-size:13px;padding:0;margin:0;text-decoration:underline}
-input,select{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;font-size:15px;margin-bottom:10px;background:#fff}
-input[type=range]{padding:0}
+input{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;font-size:15px;margin-bottom:10px;background:#fff}
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:8px}
-.qrow{display:flex;justify-content:space-between;align-items:center;padding:11px 2px;border-bottom:1px solid var(--border);cursor:pointer}
-.qrow:hover{background:var(--bg-soft)}
 .topbar{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px}
-.tile{background:var(--card);border-radius:10px;padding:12px 4px;text-align:center}
-.grid50{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:12px 0}
-.cell{aspect-ratio:1;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+.grid-p{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:12px 0}
+.cell{aspect-ratio:1;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;cursor:pointer;user-select:none}
 .err{color:var(--bad);font-size:13px;margin:-4px 0 10px;display:none}
+.paint-btns{display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap}
+.pbtn{flex:1;min-width:56px;padding:7px 3px;font-size:11px;font-weight:700;border-radius:8px;cursor:pointer;border:2px solid var(--border);background:#fff;color:var(--muted);margin:0;width:auto}
 </style>
 </head>
 <body>
@@ -37,7 +35,6 @@ input[type=range]{padding:0}
 <script src="https://www.gstatic.com/firebasejs/12.3.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.3.0/firebase-database-compat.js"></script>
 <script>
-// 파이어베이스 설정 - 콘솔에서 복사한 값으로 4개 다 교체할 것
 const firebaseConfig={
 apiKey:"AIzaSyB9fJeLMAFW_h3QZCs5VXNKXtpO3aqNbIU",
 authDomain:"math-b513d.firebaseapp.com",
@@ -47,213 +44,462 @@ projectId:"math-b513d"
 const CONFIGURED=firebaseConfig.apiKey!=='YOUR_API_KEY';
 if(CONFIGURED)firebase.initializeApp(firebaseConfig);
 const db=CONFIGURED?firebase.database():null;
-// 학생 이름/PIN, 선생님 PIN - 여기서 수정/추가
-const STUDENTS=[{name:'김민준',pin:'1234'},{name:'이서연',pin:'5678'},{name:'박지호',pin:'1111'}];
-const TEACHER_PIN='0000';
-const SUBJECTS=['수1','수2'];
-const ORDER=['안풀어봄','완벽','애매함','틀림'];
+
+const STUDENTS=[{name:'지빈',pin:'1296'},{name:'진욱',pin:'3856'},{name:'승준',pin:'6471'},{name:'규민',pin:'9654'}];
+const TEACHER_PIN='562323';
+
+const SUBJ_UNITS={'수1':['지수로그','삼각함수','수열'],'수2':['극한연속','미분','적분']};
+const ANALYSIS_N={지수로그:60,삼각함수:84,수열:87,극한연속:50,미분:84,적분:90};
+const KEY_N={지수로그:23,삼각함수:25,수열:28,극한연속:16,미분:25,적분:28};
+const EXAM_N=30;
+
+const STATES=['완벽','완료','애매','도움','극악'];
+const SW={완벽:1,완료:0.75,애매:0.5,도움:0.25,극악:0,미완:0};
 const META={
-완벽:{sym:'✓',fg:'var(--ok)',bg:'var(--ok-bg)'},
-애매함:{sym:'?',fg:'var(--warn)',bg:'var(--warn-bg)'},
-틀림:{sym:'✕',fg:'var(--bad)',bg:'var(--bad-bg)'},
-안풀어봄:{sym:'–',fg:'var(--none)',bg:'var(--none-bg)'}
+완벽:{sym:'★',fg:'var(--ok)',bg:'var(--ok-bg)',desc:'핵심을 완벽히 파악했고 풀이 설계가 수월함'},
+완료:{sym:'✓',fg:'var(--blue)',bg:'var(--blue-bg)',desc:'문제를 해결했으나 정확한 핵심을 모름'},
+애매:{sym:'?',fg:'var(--warn)',bg:'var(--warn-bg)',desc:'해결했으나 다음에 비슷한 문제가 나오면 막힐 수 있음'},
+도움:{sym:'△',fg:'var(--purple)',bg:'var(--purple-bg)',desc:'풀다가 막혀 완전히 해결하지 못함'},
+극악:{sym:'✕',fg:'var(--bad)',bg:'var(--bad-bg)',desc:'접근 자체가 어려워 시작하지 못함'},
+미완:{sym:'–',fg:'var(--none)',bg:'var(--none-bg)',desc:'아직 풀지 않음'}
 };
 
-let session={mode:null,student:null,subject:null,unitIndex:null,tStudent:null,tSubject:null,tUnitIndex:null};
+let session={mode:null,student:null,subject:null,unit:null,tStudent:null,tSubject:null,tUnit:null,paintState:'완벽'};
 let cache={};
+let seenCache={};
+let fbCache={};
+let fbReadCache={};
 let view='mode';
 
-function unitKey(student,subject,i){return student+'|'+subject+'|'+i;}
+function unitKey(st,subj,unit){return st+'|'+subj+'|'+unit;}
+function examKey(st){return st+'|__exams';}
 
-async function ensureUnit(student,subject,i){
-const k=unitKey(student,subject,i);
+async function ensureUnit(st,subj,unit){
+const k=unitKey(st,subj,unit);
 if(cache[k])return cache[k];
 let data=null;
-try{
-const snap=await db.ref('units/'+student+'/'+subject+'/'+i).once('value');
-data=snap.val();
-}catch(e){data=null;}
-if(!data)data={progress:0,problems:Array.from({length:50},()=>'안풀어봄')};
-cache[k]=data;
-return data;
+if(db){try{const s=await db.ref('v2/'+st+'/'+subj+'/'+unit).once('value');data=s.val();}catch(e){}}
+if(!data)data={jindo:false,bunsuk:Array(ANALYSIS_N[unit]).fill('미완'),juyo:Array(KEY_N[unit]).fill('미완')};
+if(!Array.isArray(data.bunsuk)||data.bunsuk.length!==ANALYSIS_N[unit])data.bunsuk=Array(ANALYSIS_N[unit]).fill('미완');
+if(!Array.isArray(data.juyo)||data.juyo.length!==KEY_N[unit])data.juyo=Array(KEY_N[unit]).fill('미완');
+cache[k]=data;return data;
 }
-async function saveUnit(student,subject,i){
-const k=unitKey(student,subject,i);
-try{await db.ref('units/'+student+'/'+subject+'/'+i).set(cache[k]);}catch(e){}
+async function ensureExams(st){
+const k=examKey(st);
+if(cache[k])return cache[k];
+let data=null;
+if(db){try{const s=await db.ref('v2_exams/'+st).once('value');data=s.val();}catch(e){}}
+if(!Array.isArray(data)||data.length!==EXAM_N)data=Array(EXAM_N).fill(false);
+cache[k]=data;return data;
 }
-function countStates(problems){
-const c={완벽:0,애매함:0,틀림:0,안풀어봄:0};
-problems.forEach(p=>c[p]++);
-return c;
+async function saveUnit(st,subj,unit){
+if(!db)return;
+try{await db.ref('v2/'+st+'/'+subj+'/'+unit).set(cache[unitKey(st,subj,unit)]);}catch(e){}
 }
-function subjectAvg(student,subject){
-let sum=0;for(let i=0;i<3;i++)sum+=cache[unitKey(student,subject,i)].progress;
-return Math.round(sum/3);
+async function saveExams(st){
+if(!db)return;
+try{await db.ref('v2_exams/'+st).set(cache[examKey(st)]);}catch(e){}
 }
+
+// ── Teacher "last seen" helpers ────────────────────────
+function seenKey(st,subj,unit){return 'seen|'+st+'|'+subj+'|'+unit;}
+function countChecked(arr){return arr?arr.filter(p=>p!=='미완').length:0;}
+async function loadSeen(st,subj,unit){
+const k=seenKey(st,subj,unit);
+if(seenCache[k]!==undefined)return;
+let data=null;
+if(db){try{const s=await db.ref('t_seen/'+st+'/'+subj+'/'+unit).once('value');data=s.val();}catch(e){}}
+seenCache[k]=data||null;
+}
+function markSeenNow(st,subj,unit){
+const u=cache[unitKey(st,subj,unit)];if(!u)return;
+seenCache[seenKey(st,subj,unit)]={b:countChecked(u.bunsuk),j:countChecked(u.juyo)};
+}
+function saveSeenToDb(st,subj,unit){
+const d=seenCache[seenKey(st,subj,unit)];
+if(!d||!db)return;
+db.ref('t_seen/'+st+'/'+subj+'/'+unit).set(d).catch(()=>{});
+}
+function hasNew(st,subj,unit){
+const u=cache[unitKey(st,subj,unit)];if(!u)return false;
+const seen=seenCache[seenKey(st,subj,unit)];if(!seen)return false;
+return countChecked(u.bunsuk)>seen.b||countChecked(u.juyo)>seen.j;
+}
+function hasNewSubj(st,subj){return SUBJ_UNITS[subj].some(u=>hasNew(st,subj,u));}
+function hasNewSt(st){return['수1','수2'].some(sj=>hasNewSubj(st,sj));}
+function newDot(){return`<span style="width:8px;height:8px;border-radius:50%;background:#F59E0B;display:inline-block;flex-shrink:0;margin-left:2px"></span>`;}
+
+// ── Feedback request helpers ───────────────────────────
+function fbKey(st,subj,unit){return 'fb|'+st+'|'+subj+'|'+unit;}
+function fbReadKey(st){return 'fbr|'+st;}
+async function ensureFb(st,subj,unit){
+const k=fbKey(st,subj,unit);
+if(fbCache[k])return fbCache[k];
+let data=null;
+if(db){try{const s=await db.ref('fb/'+st+'/'+subj+'/'+unit).once('value');data=s.val();}catch(e){}}
+if(!data)data={bunsuk:Array(ANALYSIS_N[unit]).fill(false),juyo:Array(KEY_N[unit]).fill(false)};
+if(!Array.isArray(data.bunsuk)||data.bunsuk.length!==ANALYSIS_N[unit])data.bunsuk=Array(ANALYSIS_N[unit]).fill(false);
+if(!Array.isArray(data.juyo)||data.juyo.length!==KEY_N[unit])data.juyo=Array(KEY_N[unit]).fill(false);
+fbCache[k]=data;return data;
+}
+function saveFb(st,subj,unit){
+const d=fbCache[fbKey(st,subj,unit)];
+if(!d||!db)return;
+db.ref('fb/'+st+'/'+subj+'/'+unit).set(d).catch(()=>{});
+}
+async function ensureFbRead(st){
+const k=fbReadKey(st);
+if(fbReadCache[k]!==undefined)return;
+let data=null;
+if(db){try{const s=await db.ref('fb_read/'+st).once('value');data=s.val();}catch(e){}}
+fbReadCache[k]=data===true;
+}
+function markFbReadNow(st){
+fbReadCache[fbReadKey(st)]=true;
+if(db)db.ref('fb_read/'+st).set(true).catch(()=>{});
+}
+function markFbUnread(st){
+fbReadCache[fbReadKey(st)]=false;
+if(db)db.ref('fb_read/'+st).set(false).catch(()=>{});
+}
+function hasFbInUnit(st,subj,unit){
+const d=fbCache[fbKey(st,subj,unit)];if(!d)return false;
+return d.bunsuk.some(Boolean)||d.juyo.some(Boolean);
+}
+function hasUnreadFb(st){
+if(fbReadCache[fbReadKey(st)]===true)return false;
+return['수1','수2'].some(sj=>SUBJ_UNITS[sj].some(u=>hasFbInUnit(st,sj,u)));
+}
+
+function wAvg(arr){if(!arr||!arr.length)return 0;return arr.reduce((s,p)=>s+(SW[p]??0),0)/arr.length;}
+function unitPct(st,subj,unit){
+const u=cache[unitKey(st,subj,unit)];if(!u)return 0;
+return Math.min(100,Math.round((u.jindo?10:0)+wAvg(u.bunsuk)*45+wAvg(u.juyo)*45));
+}
+function subjPct(st,subj){
+return Math.round(SUBJ_UNITS[subj].reduce((s,u)=>s+unitPct(st,subj,u),0)/3);
+}
+function examPct(st){
+const e=cache[examKey(st)];if(!e)return 0;
+return Math.round(e.filter(Boolean).length/EXAM_N*100);
+}
+
 function topbar(title){
-return `<div class="topbar"><button class="link" onclick="goBack()">‹ 뒤로</button><h2 style="margin:0;font-size:17px">${title}</h2></div>`;
+return`<div class="topbar"><button class="link" onclick="goBack()">‹ 뒤로</button><h2 style="margin:0;font-size:17px">${title}</h2></div>`;
 }
-function cardNav(label,pct,onclickStr){
-return `<div class="card" onclick="${onclickStr}">
-<div style="flex:0 0 70px;font-weight:700">${label}</div>
-<div class="track" style="flex:1"><div class="fill" style="width:${pct}%"></div></div>
+function cardNav(label,pct,fn){
+return`<div class="card" onclick="${fn}">
+<div style="flex-shrink:0;font-weight:700;white-space:nowrap;font-size:14px">${label}</div>
+<div class="track" style="flex:1;margin:0 10px"><div class="fill" style="width:${pct}%"></div></div>
 <div style="font-size:13px;color:var(--muted);min-width:34px;text-align:right">${pct}%</div>
 </div>`;
 }
-
-function modeHtml(){
-if(!CONFIGURED){
-return `<div style="text-align:center;padding:40px 0">
-<h2 style="font-size:17px;margin:0 0 10px">설정이 더 필요해요</h2>
-<p style="color:var(--muted);font-size:13px;line-height:1.6">파일 위쪽 firebaseConfig 자리에<br>파이어베이스 콘솔에서 복사한 값을<br>채워 넣어야 동작해요</p>
+function stateGuideHtml(){
+return`<div style="background:var(--bg-soft);border-radius:10px;padding:11px 13px;margin-bottom:12px">
+<p style="margin:0 0 8px;font-size:12px;font-weight:700;color:var(--muted)">기호 안내</p>
+${STATES.map(s=>{const m=META[s];return`<div style="display:flex;align-items:flex-start;gap:7px;margin-bottom:5px"><span class="badge" style="background:${m.bg};color:${m.fg};white-space:nowrap;font-size:11px">${m.sym} ${s}</span><span style="font-size:11px;color:var(--muted);line-height:1.5">${m.desc}</span></div>`;}).join('')}
 </div>`;
 }
-return `<div style="text-align:center;padding:50px 0 24px">
+function overallDonut(st){
+const p1=subjPct(st,'수1'),p2=subjPct(st,'수2'),pe=examPct(st);
+const total=Math.round((p1+p2+pe)/3);
+const r=66,cx=85,cy=85,circ=2*Math.PI*r,filled=(total/100*circ).toFixed(1);
+return`<div style="text-align:center;margin-bottom:24px">
+<svg width="170" height="170" viewBox="0 0 170 170">
+<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--border)" stroke-width="14"/>
+<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="14"
+stroke-dasharray="${filled} ${circ.toFixed(1)}" stroke-linecap="round"
+transform="rotate(-90 ${cx} ${cy})"/>
+<text x="${cx}" y="${cy-7}" text-anchor="middle" font-size="32" font-weight="800" fill="var(--text)" font-family="inherit">${total}%</text>
+<text x="${cx}" y="${cy+16}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="inherit">전체 달성률</text>
+</svg>
+<div style="display:flex;justify-content:center;gap:18px;font-size:12px;color:var(--muted);margin-top:2px">
+<span>수1 <b style="color:var(--text)">${p1}%</b></span>
+<span>수2 <b style="color:var(--text)">${p2}%</b></span>
+<span>모의고사 <b style="color:var(--text)">${pe}%</b></span>
+</div>
+</div>`;
+}
+function paintBtnsHtml(active){
+const all=['미완',...STATES];
+const stateBtns=all.map(s=>{
+const m=META[s];const on=s===active;
+return`<button type="button" class="pbtn" id="pb_${s}" onclick="setPaint('${s}')"
+style="background:${on?m.bg:'#fff'};color:${on?m.fg:'var(--muted)'};border-color:${on?m.fg:'var(--border)'}">${m.sym} ${s}</button>`;
+}).join('');
+const fbOn=active==='__fb__';
+const fbBtn=`<button type="button" class="pbtn" id="pb___fb__" onclick="setPaint('__fb__')"
+style="background:${fbOn?'var(--bad-bg)':'#fff'};color:${fbOn?'var(--bad)':'var(--muted)'};border-color:${fbOn?'var(--bad)':'var(--border)'}">🚩 피드백</button>`;
+return`<div class="paint-btns">${stateBtns}${fbBtn}</div>`;
+}
+function problemGridHtml(arr,fbArr,typeKey){
+return`<div class="grid-p">${arr.map((p,i)=>{const m=META[p]||META.미완;
+const fb=fbArr&&fbArr[i];
+return`<div class="cell" id="c_${typeKey}_${i}" style="background:${m.bg};color:${m.fg}${fb?';outline:2px solid var(--bad);outline-offset:-2px':''}" onclick="assignState('${typeKey}',${i})">${i+1}</div>`;
+}).join('')}</div>`;
+}
+
+// ── Views ──────────────────────────────────────────────
+function modeHtml(){
+if(!CONFIGURED)return`<p style="text-align:center;color:var(--muted);padding:60px 0">Firebase 설정을 채워 주세요</p>`;
+return`<div style="text-align:center;padding:50px 0 24px">
 <h1 style="font-size:20px;margin:0 0 6px">수학 학습 관리</h1>
-<p style="color:var(--muted);font-size:14px;margin:0">누구로 들어갈까?</p>
+<p style="color:var(--muted);font-size:14px;margin:0">누구로 들어갈까요?</p>
 </div>
 <button class="primary" onclick="go('studentLogin')">학생으로 입장</button>
 <button onclick="go('teacherLogin')">선생님으로 입장</button>`;
 }
+
 function studentLoginHtml(){
-return `<button class="link" onclick="go('mode')" style="margin-bottom:18px">← 처음으로</button>
+return`<button class="link" onclick="go('mode')" style="margin-bottom:18px">← 처음으로</button>
 <h2 style="margin:0 0 16px;font-size:17px">학생 로그인</h2>
-<select id="stuName">${STUDENTS.map(s=>`<option value="${s.name}">${s.name}</option>`).join('')}</select>
-<input id="stuPin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4자리">
-<p class="err" id="stuErr">이름 또는 PIN이 올바르지 않아요</p>
+<input id="stuName" type="text" placeholder="이름" autocomplete="off">
+<input id="stuPin" type="password" inputmode="numeric" maxlength="4" placeholder="코드 4자리">
+<p class="err" id="stuErr">이름 또는 코드가 올바르지 않아요</p>
 <button class="primary" onclick="studentLogin()">로그인</button>`;
 }
+
 function teacherLoginHtml(){
-return `<button class="link" onclick="go('mode')" style="margin-bottom:18px">← 처음으로</button>
+return`<button class="link" onclick="go('mode')" style="margin-bottom:18px">← 처음으로</button>
 <h2 style="margin:0 0 16px;font-size:17px">선생님 로그인</h2>
-<input id="teaPin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN">
-<p class="err" id="teaErr">PIN이 올바르지 않아요</p>
+<input id="teaPin" type="password" inputmode="numeric" maxlength="6" placeholder="코드 6자리">
+<p class="err" id="teaErr">코드가 올바르지 않아요</p>
 <button class="primary" onclick="teacherLogin()">입장</button>`;
 }
+
 function subjectsHtml(){
-const rows=SUBJECTS.map(subj=>cardNav(subj,subjectAvg(session.student,subj),`selectSubject('${subj}')`)).join('');
-return `<div class="topbar"><h2 style="margin:0;flex:1;font-size:17px">${session.student} 학생</h2><button class="link" onclick="goBack()">로그아웃</button></div>${rows}`;
-}
-function unitsHtml(){
-const rows=[0,1,2].map(i=>cardNav('단원'+(i+1),cache[unitKey(session.student,session.subject,i)].progress,`selectUnit(${i})`)).join('');
-return topbar(session.subject)+rows;
-}
-function tasksHtml(){
-const title=session.subject+' · 단원'+(session.unitIndex+1);
-const items=[['progress','진도'],['analysis','분석'],['review','복습']];
-const rows=items.map(([k,l])=>`<div class="card" onclick="selectTask('${k}')"><div style="flex:1;font-weight:700">${l}</div><div style="color:var(--muted)">›</div></div>`).join('');
-return topbar(title)+rows;
-}
-function progressHtml(){
-const title=session.subject+' · 단원'+(session.unitIndex+1)+' · 진도';
-const u=cache[unitKey(session.student,session.subject,session.unitIndex)];
-return topbar(title)+`<div style="text-align:center;padding:8px 0 4px">
-<div style="font-size:42px;font-weight:700" id="pctLabel">${u.progress}%</div>
-<p style="color:var(--muted);font-size:13px;margin:4px 0 18px">이 단원 진행 정도</p>
-</div>
-<input type="range" min="0" max="100" step="5" value="${u.progress}" oninput="onProgressInput(this.value)">`;
-}
-function analysisHtml(){
-const title=session.subject+' · 단원'+(session.unitIndex+1)+' · 분석';
-const u=cache[unitKey(session.student,session.subject,session.unitIndex)];
-const c=countStates(u.problems);
-const total=u.problems.length;
-const order=['완벽','애매함','틀림','안풀어봄'];
-const bar=order.map(k=>{const w=Math.round(c[k]/total*100);return w===0?'':`<div style="height:100%;width:${w}%;background:${META[k].fg}"></div>`;}).join('');
-const tiles=order.map(k=>`<div class="tile"><div style="font-size:22px;font-weight:700;color:${META[k].fg}">${c[k]}</div><div style="font-size:12px;color:var(--muted);margin-top:4px">${k}</div></div>`).join('');
-const weak=u.problems.map((p,i)=>({p,i})).filter(o=>o.p==='틀림'||o.p==='애매함');
-const weakHtml=weak.length?weak.map(o=>`<span class="badge" style="background:${META[o.p].bg};color:${META[o.p].fg}">${o.i+1}</span>`).join(' '):`<p style="color:var(--muted);font-size:13px">다시 풀어볼 문제가 아직 없어요</p>`;
-return topbar(title)+`<div style="display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--border);margin-bottom:16px">${bar}</div>
-<div class="tiles">${tiles}</div>
-<h3 style="margin:0 0 8px;font-size:15px">다시 풀어볼 문제</h3>
-<div style="display:flex;flex-wrap:wrap;gap:6px">${weakHtml}</div>`;
-}
-function reviewHtml(){
-const title=session.subject+' · 단원'+(session.unitIndex+1)+' · 복습';
-const u=cache[unitKey(session.student,session.subject,session.unitIndex)];
-const done=u.problems.filter(p=>p!=='안풀어봄').length;
-const rows=u.problems.map((p,i)=>{
-const btns=ORDER.map(st=>{
-const m=META[st];
-const on=p===st;
-return `<button type="button" onclick="setState(${i},'${st}')" style="width:30px;height:30px;padding:0;margin:0;border-radius:8px;border:1px solid ${on?m.fg:'var(--border)'};background:${on?m.bg:'transparent'};color:${on?m.fg:'var(--muted)'};font-weight:700;font-size:13px;line-height:1">${m.sym}</button>`;
-}).join('');
-return `<div class="qrow" style="cursor:default"><span>문제 ${i+1}</span><div style="display:flex;gap:4px">${btns}</div></div>`;
-}).join('');
-return topbar(title)+`<p style="font-size:13px;color:var(--muted);margin:0 0 10px">${done}/${u.problems.length}개 체크함 · 원하는 상태를 바로 눌러요 (–안풀어봄 ✓완벽 ?애매함 ✕틀림)</p><div>${rows}</div>`;
-}
-function teacherDashboardHtml(){
-const rows=STUDENTS.map(s=>{
-let totalProgress=0,cnt=0;const agg={완벽:0,애매함:0,틀림:0,안풀어봄:0};
-SUBJECTS.forEach(subj=>{[0,1,2].forEach(i=>{
-const u=cache[unitKey(s.name,subj,i)];
-totalProgress+=u.progress;cnt++;
-const c=countStates(u.problems);
-Object.keys(agg).forEach(k=>agg[k]+=c[k]);
-});});
-const avg=Math.round(totalProgress/cnt);
-return `<div class="card" onclick="selectTeacherStudent('${s.name}')">
-<div style="flex:0 0 80px;font-weight:700">${s.name}</div>
-<div class="track" style="flex:1"><div class="fill" style="width:${avg}%"></div></div>
-<div style="font-size:12px;color:var(--muted);min-width:130px;text-align:right">평균 ${avg}% · ✓${agg['완벽']} ?${agg['애매함']} ✕${agg['틀림']}</div>
+const rows=['수1','수2'].map(s=>cardNav(s,subjPct(session.student,s),`selectSubject('${s}')`)).join('');
+const ep=examPct(session.student);
+const examCard=`<div class="card" onclick="selectSubject('실전모의고사')">
+<div style="flex-shrink:0;font-weight:700;white-space:nowrap;font-size:14px">실전모의고사</div>
+<div class="track" style="flex:1;margin:0 10px"><div class="fill" style="width:${ep}%"></div></div>
+<div style="font-size:13px;color:var(--muted);min-width:34px;text-align:right">${ep}%</div>
 </div>`;
-}).join('');
-return `<div class="topbar"><h2 style="margin:0;flex:1;font-size:17px">전체 학생 현황</h2><button class="link" onclick="logoutTeacher()">나가기</button></div>${rows}`;
-}
-function teacherStudentHtml(){
-const name=session.tStudent;
-const blocks=SUBJECTS.map(subj=>{
-const rows=[0,1,2].map(i=>{
-const u=cache[unitKey(name,subj,i)];
-const c=countStates(u.problems);
-return `<div class="card" onclick="selectTeacherUnit('${subj}',${i})">
-<div style="flex:0 0 60px;font-weight:700">단원${i+1}</div>
-<div class="track" style="flex:1"><div class="fill" style="width:${u.progress}%"></div></div>
-<div style="font-size:12px;color:var(--muted);min-width:140px;text-align:right">진도 ${u.progress}% · ✓${c['완벽']} ?${c['애매함']} ✕${c['틀림']}</div>
-</div>`;
-}).join('');
-return `<h3 style="margin:18px 0 8px;font-size:15px">${subj}</h3>${rows}`;
-}).join('');
-return topbar(name+' 학생')+blocks;
-}
-function teacherUnitHtml(){
-const name=session.tStudent,subj=session.tSubject,i=session.tUnitIndex;
-const u=cache[unitKey(name,subj,i)];
-const cells=u.problems.map((p,idx)=>{const m=META[p];return `<div class="cell" style="background:${m.bg};color:${m.fg}">${idx+1}</div>`;}).join('');
-const legend=Object.entries(META).map(([k,m])=>`<span style="margin-right:10px;font-size:12px;color:var(--muted)"><span style="color:${m.fg};font-weight:700">${m.sym}</span> ${k}</span>`).join('');
-return topbar(name+' · '+subj+' · 단원'+(i+1))+`<p style="font-size:12px;color:var(--muted);margin:0 0 10px">진도 ${u.progress}%</p>
-<div>${legend}</div>
-<div class="grid50">${cells}</div>`;
+return`<div class="topbar"><h2 style="margin:0;flex:1;font-size:17px">${session.student} 학생</h2><button class="link" onclick="goBack()">로그아웃</button></div>
+${overallDonut(session.student)}${rows}${examCard}`;
 }
 
+function unitsHtml(){
+const rows=SUBJ_UNITS[session.subject].map(u=>cardNav(u,unitPct(session.student,session.subject,u),`selectUnit('${u}')`)).join('');
+return topbar(session.subject)+rows;
+}
+
+function tasksHtml(){
+const unit=session.unit;
+const u=cache[unitKey(session.student,session.subject,unit)];
+const bPct=Math.round(wAvg(u.bunsuk)*100);
+const jPct=Math.round(wAvg(u.juyo)*100);
+const jindoCard=`<div class="card" onclick="selectTask('jindo')">
+<div style="flex:1;font-weight:700">진도 체크</div>
+<div style="font-size:13px;font-weight:700;color:${u.jindo?'var(--ok)':'var(--muted)'}">${u.jindo?'✓ 완료':'미완료'}</div>
+</div>`;
+return topbar(session.subject+' · '+unit)+
+jindoCard+
+cardNav(`분석 (${ANALYSIS_N[unit]}문제)`,bPct,"selectTask('bunsuk')")+
+cardNav(`주요문제 (${KEY_N[unit]}문제)`,jPct,"selectTask('juyo')");
+}
+
+function jindoHtml(){
+const u=cache[unitKey(session.student,session.subject,session.unit)];
+const on=u.jindo;
+return topbar(session.subject+' · '+session.unit+' · 진도')+`
+<div style="text-align:center;padding:36px 0">
+<p style="color:var(--muted);font-size:13px;margin:0 0 24px">선생님이 완료 체크하는 항목입니다</p>
+<div style="display:inline-flex;align-items:center;gap:8px;padding:18px 48px;font-size:17px;font-weight:700;border-radius:16px;border:2px solid ${on?'var(--ok)':'var(--border)'};background:${on?'var(--ok-bg)':'#fff'};color:${on?'var(--ok)':'var(--muted)'}">
+${on?'✓ 완료됨':'미완료'}
+</div>
+</div>`;
+}
+
+function progressBarHtml(arr){
+const pct=Math.round(wAvg(arr)*100);
+return`<div style="margin:0 0 14px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+<span style="font-size:13px;color:var(--muted)">완료율</span>
+<span style="font-size:18px;font-weight:800">${pct}%</span>
+</div>
+<div class="track" style="height:10px"><div class="fill" style="width:${pct}%"></div></div>
+</div>`;
+}
+
+function bunsukHtml(){
+const u=cache[unitKey(session.student,session.subject,session.unit)];
+const fbd=fbCache[fbKey(session.student,session.subject,session.unit)]||{};
+return topbar(session.subject+' · '+session.unit+' · 분석')+
+progressBarHtml(u.bunsuk)+
+`<p style="font-size:12px;color:var(--muted);margin:0 0 10px">셀을 눌러 상태 지정　·　🚩 모드에서 피드백 요청</p>`+
+stateGuideHtml()+
+paintBtnsHtml(session.paintState)+
+problemGridHtml(u.bunsuk,fbd.bunsuk,'bunsuk');
+}
+
+function juyoHtml(){
+const u=cache[unitKey(session.student,session.subject,session.unit)];
+const fbd=fbCache[fbKey(session.student,session.subject,session.unit)]||{};
+return topbar(session.subject+' · '+session.unit+' · 주요문제')+
+progressBarHtml(u.juyo)+
+`<p style="font-size:12px;color:var(--muted);margin:0 0 10px">셀을 눌러 상태 지정　·　🚩 모드에서 피드백 요청</p>`+
+stateGuideHtml()+
+paintBtnsHtml(session.paintState)+
+problemGridHtml(u.juyo,fbd.juyo,'juyo');
+}
+
+function examsHtml(){
+const exs=cache[examKey(session.student)];
+const done=exs.filter(Boolean).length;
+const rows=exs.map((c,i)=>`
+<div style="display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)">
+<span style="font-weight:700">${i+1}회</span>
+<span style="padding:7px 18px;font-size:13px;font-weight:700;border-radius:8px;border:1px solid ${c?'var(--ok)':'var(--border)'};background:${c?'var(--ok-bg)':'#fff'};color:${c?'var(--ok)':'var(--muted)'}">${c?'✓ 완료':'미완료'}</span>
+</div>`).join('');
+return topbar('실전모의고사')+`<p style="font-size:13px;color:var(--muted);margin:0 0 4px">${done} / ${EXAM_N}회 완료</p><p style="font-size:12px;color:var(--muted);margin:0 0 12px">선생님이 완료 체크하는 항목입니다</p><div>${rows}</div>`;
+}
+
+// ── Teacher views ──────────────────────────────────────
+function teacherDashboardHtml(){
+const rows=STUDENTS.map(s=>{
+const nd=hasNewSt(s.name);
+const uFb=hasUnreadFb(s.name);
+let total=0;
+['수1','수2'].forEach(subj=>total+=subjPct(s.name,subj));
+total+=examPct(s.name);
+const avg=Math.round(total/3);
+const bStyle=nd?'border-color:#F59E0B':uFb?'border-color:var(--bad)':'';
+return`<div class="card" onclick="selectTeacherStudent('${s.name}')" style="${bStyle};flex-direction:column;align-items:stretch">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="flex:0 0 80px;font-weight:700;display:flex;align-items:center;gap:5px">${s.name}${nd?newDot():''}</div>
+<div class="track" style="flex:1"><div class="fill" style="width:${avg}%"></div></div>
+<div style="font-size:13px;color:var(--muted);min-width:34px;text-align:right">${avg}%</div>
+</div>
+${uFb?`<p style="margin:6px 0 0;font-size:11px;color:var(--bad);font-weight:600">● 확인하지 않은 피드백 요청이 있습니다</p>`:''}
+</div>`;
+}).join('');
+return`<div class="topbar"><h2 style="margin:0;flex:1;font-size:17px">전체 학생 현황</h2><button class="link" onclick="logoutTeacher()">나가기</button></div>${rows}`;
+}
+
+function teacherStudentHtml(){
+const name=session.tStudent;
+const blocks=['수1','수2'].map(subj=>{
+const subjNd=hasNewSubj(name,subj);
+const rows=SUBJ_UNITS[subj].map(unit=>{
+const u=cache[unitKey(name,subj,unit)];
+const pct=unitPct(name,subj,unit);
+const nd=hasNew(name,subj,unit);
+return`<div class="card" onclick="selectTeacherUnit('${subj}','${unit}')" ${nd?'style="border-color:#F59E0B"':''}>
+<div style="flex:0 0 70px;font-weight:700;display:flex;align-items:center;gap:5px">${unit}${nd?newDot():''}</div>
+<div class="track" style="flex:1"><div class="fill" style="width:${pct}%"></div></div>
+<div style="font-size:11px;color:var(--muted);min-width:120px;text-align:right">진도${u.jindo?'✓':'-'} 분${Math.round(wAvg(u.bunsuk)*45)}% 주${Math.round(wAvg(u.juyo)*45)}%</div>
+</div>`;
+}).join('');
+return`<h3 style="margin:18px 0 8px;font-size:15px;display:flex;align-items:center;gap:6px">${subj}${subjNd?newDot():''}</h3>${rows}`;
+}).join('');
+const ep=examPct(name);
+const exs=cache[examKey(name)];
+const examRow=`<div class="card" onclick="go('teacherExams')" style="cursor:pointer"><div style="flex-shrink:0;font-weight:700;white-space:nowrap;font-size:14px">실전모의고사</div><div class="track" style="flex:1;margin:0 10px"><div class="fill" style="width:${ep}%"></div></div><div style="font-size:11px;color:var(--muted);min-width:80px;text-align:right">${exs.filter(Boolean).length}/${EXAM_N}회 완료</div></div>`;
+return topbar(name+' 학생')+blocks+'<h3 style="margin:18px 0 8px;font-size:15px">실전모의고사</h3>'+examRow;
+}
+
+function teacherUnitHtml(){
+const name=session.tStudent,subj=session.tSubject,unit=session.tUnit;
+const u=cache[unitKey(name,subj,unit)];
+const pct=unitPct(name,subj,unit);
+const fbd=fbCache[fbKey(name,subj,unit)]||{bunsuk:[],juyo:[]};
+const fbCount=(fbd.bunsuk.filter(Boolean).length)+(fbd.juyo.filter(Boolean).length);
+const jindoRow=`<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:14px">
+<span style="font-weight:700;font-size:14px">진도 완료</span>
+<button type="button" onclick="teacherToggleJindo()" style="width:auto;padding:7px 18px;font-size:13px;font-weight:700;border-radius:8px;border:1px solid ${u.jindo?'var(--ok)':'var(--border)'};background:${u.jindo?'var(--ok-bg)':'#fff'};color:${u.jindo?'var(--ok)':'var(--muted)'};cursor:pointer;margin:0">${u.jindo?'✓ 완료':'완료 체크'}</button>
+</div>`;
+function tGrid(arr,fbArr,label,tk){
+const cells=arr.map((p,i)=>{
+const m=META[p]||META.미완;
+const fb=fbArr&&fbArr[i];
+return`<div class="cell" style="background:${m.bg};color:${m.fg}${fb?';outline:2px solid var(--bad);outline-offset:-2px':''}${fb?';cursor:pointer':''}" ${fb?`onclick="teacherClearFb('${tk}',${i})" title="클릭하면 피드백 해제"`:''} >${i+1}</div>`;
+}).join('');
+return`<h4 style="margin:14px 0 6px;font-size:13px;color:var(--muted)">${label}</h4><div class="grid-p">${cells}</div>`;
+}
+const legend=`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">${[...STATES,'미완'].map(s=>{const m=META[s];return`<span class="badge" style="background:${m.bg};color:${m.fg}">${m.sym} ${s}</span>`;}).join('')}</div>`;
+const fbNote=fbCount>0?`<p style="font-size:12px;color:var(--bad);margin:0 0 10px;font-weight:600">🚩 피드백 요청 ${fbCount}건 — 빨간 테두리 셀을 클릭해서 해제</p>`:'';
+return topbar(name+' · '+subj+' · '+unit)+
+`<p style="font-size:13px;color:var(--muted);margin:0 0 8px">전체 ${pct}%</p>`+
+jindoRow+fbNote+legend+
+tGrid(u.bunsuk,fbd.bunsuk,'분석 ('+ANALYSIS_N[unit]+'문제)','bunsuk')+
+tGrid(u.juyo,fbd.juyo,'주요문제 ('+KEY_N[unit]+'문제)','juyo');
+}
+
+function teacherExamsHtml(){
+const exs=cache[examKey(session.tStudent)];
+const done=exs.filter(Boolean).length;
+const rows=exs.map((c,i)=>`
+<div style="display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)">
+<span style="font-weight:700">${i+1}회</span>
+<button type="button" onclick="teacherToggleExam(${i})" style="width:auto;padding:7px 18px;font-size:13px;font-weight:700;border-radius:8px;border:1px solid ${c?'var(--ok)':'var(--border)'};background:${c?'var(--ok-bg)':'#fff'};color:${c?'var(--ok)':'var(--muted)'};cursor:pointer;margin:0">${c?'✓ 완료':'완료'}</button>
+</div>`).join('');
+return topbar(session.tStudent+' · 실전모의고사')+`<p style="font-size:13px;color:var(--muted);margin:0 0 12px">${done} / ${EXAM_N}회 완료</p><div>${rows}</div>`;
+}
+
+// ── Router ─────────────────────────────────────────────
 function htmlFor(){
-const map={mode:modeHtml,studentLogin:studentLoginHtml,teacherLogin:teacherLoginHtml,subjects:subjectsHtml,units:unitsHtml,tasks:tasksHtml,progress:progressHtml,analysis:analysisHtml,review:reviewHtml,teacherDashboard:teacherDashboardHtml,teacherStudent:teacherStudentHtml,teacherUnit:teacherUnitHtml};
-return map[view]();
+const map={
+mode:modeHtml,studentLogin:studentLoginHtml,teacherLogin:teacherLoginHtml,
+subjects:subjectsHtml,units:unitsHtml,tasks:tasksHtml,
+jindo:jindoHtml,bunsuk:bunsukHtml,juyo:juyoHtml,exams:examsHtml,
+teacherDashboard:teacherDashboardHtml,teacherStudent:teacherStudentHtml,teacherUnit:teacherUnitHtml,teacherExams:teacherExamsHtml
+};
+return(map[view]||modeHtml)();
 }
 function paint(){document.getElementById('app').innerHTML=htmlFor();}
 function showLoading(){document.getElementById('app').innerHTML='<p style="text-align:center;color:var(--muted);padding:60px 0">불러오는 중...</p>';}
 
-const NEEDS_PREP=['subjects','units','tasks','progress','analysis','review','teacherDashboard','teacherStudent','teacherUnit'];
+const NEEDS_PREP=['subjects','units','tasks','jindo','bunsuk','juyo','exams','teacherDashboard','teacherStudent','teacherUnit','teacherExams'];
 async function prepareData(){
-if(view==='subjects'){for(const subj of SUBJECTS){for(let i=0;i<3;i++)await ensureUnit(session.student,subj,i);}}
-else if(view==='units'){for(let i=0;i<3;i++)await ensureUnit(session.student,session.subject,i);}
-else if(['tasks','progress','analysis','review'].includes(view)){await ensureUnit(session.student,session.subject,session.unitIndex);}
-else if(['teacherDashboard','teacherStudent','teacherUnit'].includes(view)){
-for(const st of STUDENTS){for(const subj of SUBJECTS){for(let i=0;i<3;i++)await ensureUnit(st.name,subj,i);}}
+const st=session.student,subj=session.subject,unit=session.unit;
+if(view==='subjects'){
+for(const s of['수1','수2'])for(const u of SUBJ_UNITS[s])await ensureUnit(st,s,u);
+await ensureExams(st);
+}else if(view==='units'){
+for(const u of SUBJ_UNITS[subj])await ensureUnit(st,subj,u);
+}else if(['tasks','jindo','bunsuk','juyo'].includes(view)){
+await ensureUnit(st,subj,unit);
+if(['bunsuk','juyo'].includes(view))await ensureFb(st,subj,unit);
+}else if(view==='exams'){
+await ensureExams(st);
+}else if(['teacherDashboard','teacherStudent','teacherUnit'].includes(view)){
+for(const s of STUDENTS){
+for(const sj of['수1','수2'])for(const u of SUBJ_UNITS[sj]){
+await ensureUnit(s.name,sj,u);
+await loadSeen(s.name,sj,u);
+await ensureFb(s.name,sj,u);
+}
+await ensureExams(s.name);
+await ensureFbRead(s.name);
+}
 }
 }
 async function go(v){
 view=v;
 if(NEEDS_PREP.includes(v)){showLoading();await prepareData();}
+if(v==='teacherStudent')markFbReadNow(session.tStudent);
 paint();
+if(v==='teacherUnit'){
+markSeenNow(session.tStudent,session.tSubject,session.tUnit);
+saveSeenToDb(session.tStudent,session.tSubject,session.tUnit);
+}
 }
 function goBack(){
-const map={studentLogin:'mode',teacherLogin:'mode',units:'subjects',tasks:'units',progress:'tasks',analysis:'tasks',review:'tasks',teacherStudent:'teacherDashboard',teacherUnit:'teacherStudent'};
-if(view==='subjects'){session.student=null;go('mode');return;}
+const map={
+studentLogin:'mode',teacherLogin:'mode',
+units:'subjects',tasks:'units',
+jindo:'tasks',bunsuk:'tasks',juyo:'tasks',
+exams:'subjects',
+teacherStudent:'teacherDashboard',teacherUnit:'teacherStudent',teacherExams:'teacherStudent'
+};
+if(view==='subjects'){session.student=null;session.mode=null;go('mode');return;}
 go(map[view]||'mode');
 }
+
+// ── Actions ────────────────────────────────────────────
 async function studentLogin(){
-const name=document.getElementById('stuName').value;
+const name=document.getElementById('stuName').value.trim();
 const pin=document.getElementById('stuPin').value;
 const found=STUDENTS.find(s=>s.name===name&&s.pin===pin);
 if(!found){document.getElementById('stuErr').style.display='block';return;}
@@ -267,22 +513,90 @@ session.mode='teacher';
 await go('teacherDashboard');
 }
 function logoutTeacher(){session.mode=null;go('mode');}
-function selectSubject(s){session.subject=s;go('units');}
-function selectUnit(i){session.unitIndex=i;go('tasks');}
+
+function selectSubject(s){
+session.subject=s;
+go(s==='실전모의고사'?'exams':'units');
+}
+function selectUnit(u){session.unit=u;go('tasks');}
 function selectTask(t){go(t);}
 function selectTeacherStudent(name){session.tStudent=name;go('teacherStudent');}
-function selectTeacherUnit(subj,i){session.tSubject=subj;session.tUnitIndex=i;go('teacherUnit');}
-function onProgressInput(v){
-const k=unitKey(session.student,session.subject,session.unitIndex);
-cache[k].progress=Math.round(Number(v));
-document.getElementById('pctLabel').textContent=cache[k].progress+'%';
-saveUnit(session.student,session.subject,session.unitIndex);
-}
-function setState(i,state){
-const k=unitKey(session.student,session.subject,session.unitIndex);
-cache[k].problems[i]=state;
+function selectTeacherUnit(subj,unit){session.tSubject=subj;session.tUnit=unit;go('teacherUnit');}
+
+function toggleJindo(){
+const k=unitKey(session.student,session.subject,session.unit);
+cache[k].jindo=!cache[k].jindo;
+saveUnit(session.student,session.subject,session.unit);
 paint();
-saveUnit(session.student,session.subject,session.unitIndex);
+}
+function teacherToggleJindo(){
+const k=unitKey(session.tStudent,session.tSubject,session.tUnit);
+cache[k].jindo=!cache[k].jindo;
+saveUnit(session.tStudent,session.tSubject,session.tUnit);
+paint();
+}
+function teacherToggleExam(i){
+const k=examKey(session.tStudent);
+cache[k][i]=!cache[k][i];
+saveExams(session.tStudent);
+paint();
+}
+
+function setPaint(s){
+session.paintState=s;
+const all=['미완',...STATES,'__fb__'];
+all.forEach(st=>{
+const btn=document.getElementById('pb_'+st);
+if(!btn)return;
+const m=st==='__fb__'?{fg:'var(--bad)',bg:'var(--bad-bg)'}:META[st];
+const on=st===s;
+btn.style.background=on?m.bg:'#fff';
+btn.style.color=on?m.fg:'var(--muted)';
+btn.style.borderColor=on?m.fg:'var(--border)';
+});
+}
+
+function assignState(typeKey,idx){
+if(session.paintState==='__fb__'){addFbRequest(typeKey,idx);return;}
+const k=unitKey(session.student,session.subject,session.unit);
+const arr=typeKey==='bunsuk'?cache[k].bunsuk:cache[k].juyo;
+arr[idx]=session.paintState||'완벽';
+const m=META[arr[idx]];
+const cell=document.getElementById('c_'+typeKey+'_'+idx);
+if(cell){cell.style.background=m.bg;cell.style.color=m.fg;}
+saveUnit(session.student,session.subject,session.unit);
+}
+
+function addFbRequest(typeKey,idx){
+const st=session.student,subj=session.subject,unit=session.unit;
+const k=fbKey(st,subj,unit);
+if(!fbCache[k])return;
+const arr=typeKey==='bunsuk'?fbCache[k].bunsuk:fbCache[k].juyo;
+arr[idx]=!arr[idx];
+const cell=document.getElementById('c_'+typeKey+'_'+idx);
+if(cell){
+cell.style.outline=arr[idx]?'2px solid var(--bad)':'';
+cell.style.outlineOffset=arr[idx]?'-2px':'';
+}
+saveFb(st,subj,unit);
+if(arr[idx])markFbUnread(st);
+}
+
+function teacherClearFb(typeKey,idx){
+const st=session.tStudent,subj=session.tSubject,unit=session.tUnit;
+const k=fbKey(st,subj,unit);
+if(!fbCache[k])return;
+const arr=typeKey==='bunsuk'?fbCache[k].bunsuk:fbCache[k].juyo;
+arr[idx]=false;
+saveFb(st,subj,unit);
+paint();
+}
+
+function toggleExam(i){
+const k=examKey(session.student);
+cache[k][i]=!cache[k][i];
+saveExams(session.student);
+paint();
 }
 
 go('mode');
